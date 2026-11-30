@@ -6,14 +6,15 @@ import { hasilBadge } from '@/lib/hasil';
 import type { Visit } from '@/lib/types';
 import VisitProgress, { type Level } from '@/components/VisitProgress';
 import HasilMonitor from '@/components/HasilMonitor';
+import MultiSelect from '@/components/MultiSelect';
 
 const AREA_LS = 'nof-dash-area';
 interface Area {
   kota: string;
-  kec: string;
-  kel: string;
+  kec: string[]; // bisa lebih dari satu kecamatan
+  kel: string; // hanya bila tepat satu kecamatan dipilih
 }
-const NONE: Area = { kota: '', kec: '', kel: '' };
+const NONE: Area = { kota: '', kec: [], kel: '' };
 const pct = (a: number, n: number) => (n ? Math.round((a / n) * 1000) / 10 : 0);
 const uniq = (xs: string[]) => Array.from(new Set(xs.filter(Boolean))).sort((a, b) => a.localeCompare(b, 'id'));
 
@@ -26,7 +27,12 @@ export default function DashboardPage() {
   useEffect(() => {
     try {
       const a = JSON.parse(localStorage.getItem(AREA_LS) || 'null');
-      if (a && typeof a === 'object') setAreaState({ ...NONE, ...a });
+      if (a && typeof a === 'object')
+        setAreaState({
+          kota: a.kota || '',
+          kec: Array.isArray(a.kec) ? a.kec : a.kec ? [a.kec] : [], // format lama: satu kecamatan
+          kel: a.kel || '',
+        });
     } catch {
       /* abaikan */
     }
@@ -42,10 +48,14 @@ export default function DashboardPage() {
 
   const active = useMemo(() => outlets.filter((o) => o.is_active), [outlets]);
   const kotaOpts = useMemo(() => uniq(active.map((o) => o.city)), [active]);
-  const kecOpts = useMemo(() => uniq(active.filter((o) => o.city === area.kota).map((o) => o.kecamatan)), [active, area.kota]);
+  const kecOpts = useMemo(
+    () => uniq(active.filter((o) => !area.kota || o.city === area.kota).map((o) => o.kecamatan)),
+    [active, area.kota]
+  );
+  const oneKec = area.kec.length === 1 ? area.kec[0] : '';
   const kelOpts = useMemo(
-    () => uniq(active.filter((o) => o.city === area.kota && o.kecamatan === area.kec).map((o) => o.kelurahan)),
-    [active, area.kota, area.kec]
+    () => uniq(active.filter((o) => (!area.kota || o.city === area.kota) && o.kecamatan === oneKec).map((o) => o.kelurahan)),
+    [active, area.kota, oneKec]
   );
 
   const scope = useMemo(
@@ -53,7 +63,7 @@ export default function DashboardPage() {
       active.filter(
         (o) =>
           (!area.kota || o.city === area.kota) &&
-          (!area.kec || o.kecamatan === area.kec) &&
+          (area.kec.length === 0 || area.kec.includes(o.kecamatan)) &&
           (!area.kel || o.kelurahan === area.kel)
       ),
     [active, area]
@@ -101,11 +111,12 @@ export default function DashboardPage() {
   const belumList = useMemo(() => (area.kel ? scope.filter((o) => !last.has(o.id)) : []), [area.kel, scope, last]);
 
   // tabel turun satu tingkat dari wilayah yang dipilih
-  const level: Level = !area.kota ? 'city' : !area.kec ? 'kecamatan' : 'kelurahan';
-  const areaName = area.kel || area.kec || area.kota || 'Seluruh Jabotabek';
+  const level: Level = oneKec ? 'kelurahan' : area.kota || area.kec.length ? 'kecamatan' : 'city';
+  const areaName =
+    area.kel || oneKec || (area.kec.length > 1 ? `${area.kec.length} kecamatan` : '') || area.kota || 'Seluruh Jabotabek';
   const drill = (v: string) => {
-    if (!area.kota) setArea({ kota: v, kec: '', kel: '' });
-    else if (!area.kec) setArea({ ...area, kec: v, kel: '' });
+    if (level === 'city') setArea({ kota: v, kec: [], kel: '' });
+    else if (level === 'kecamatan') setArea({ ...area, kec: [v], kel: '' });
     else setArea({ ...area, kel: v });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -123,7 +134,7 @@ export default function DashboardPage() {
     <div className="space-y-4 p-3">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-base font-bold text-slate-900">Dashboard Sales</h1>
-        {(area.kota || area.kec || area.kel) && (
+        {(area.kota || area.kec.length > 0 || area.kel) && (
           <button onClick={() => setArea(NONE)} className="text-xs font-semibold text-blue-600">
             Reset wilayah
           </button>
@@ -132,40 +143,41 @@ export default function DashboardPage() {
 
       {/* Filter wilayah */}
       <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-3">
-        <select value={area.kota} onChange={(e) => setArea({ kota: e.target.value, kec: '', kel: '' })} className={sel}>
+        <select value={area.kota} onChange={(e) => setArea({ kota: e.target.value, kec: [], kel: '' })} className={sel}>
           <option value="">Seluruh Jabotabek</option>
           {kotaOpts.map((k) => (
             <option key={k}>{k}</option>
           ))}
         </select>
-        <select value={area.kec} disabled={!area.kota} onChange={(e) => setArea({ ...area, kec: e.target.value, kel: '' })} className={sel}>
-          <option value="">{area.kota ? 'Semua kecamatan' : 'Pilih kota dulu'}</option>
-          {kecOpts.map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-        <select value={area.kel} disabled={!area.kec} onChange={(e) => setArea({ ...area, kel: e.target.value })} className={sel}>
-          <option value="">{area.kec ? 'Semua kelurahan' : 'Pilih kecamatan dulu'}</option>
+        <MultiSelect
+          options={kecOpts}
+          value={area.kec}
+          onChange={(kec) => setArea({ ...area, kec, kel: '' })}
+          placeholder={area.kota ? 'Semua kecamatan' : 'Semua kecamatan (Jabotabek)'}
+          unit="kecamatan"
+        />
+        <select value={area.kel} disabled={!oneKec} onChange={(e) => setArea({ ...area, kel: e.target.value })} className={sel}>
+          <option value="">{oneKec ? 'Semua kelurahan' : area.kec.length > 1 ? 'Pilih 1 kecamatan untuk kelurahan' : 'Pilih kecamatan dulu'}</option>
           {kelOpts.map((k) => (
             <option key={k}>{k}</option>
           ))}
         </select>
-        {(area.kota || area.kec) && (
+        {(area.kota || area.kec.length > 0) && (
           <p className="text-[11px] text-slate-500 sm:col-span-3">
             <button className="font-semibold text-blue-600" onClick={() => setArea(NONE)}>Jabotabek</button>
             {area.kota && (
               <>
                 {' › '}
-                <button className="font-semibold text-blue-600" onClick={() => setArea({ kota: area.kota, kec: '', kel: '' })}>
+                <button className="font-semibold text-blue-600" onClick={() => setArea({ kota: area.kota, kec: [], kel: '' })}>
                   {area.kota}
                 </button>
               </>
             )}
-            {area.kec && (
+            {area.kec.length > 0 && (
               <>
                 {' › '}
                 <button className="font-semibold text-blue-600" onClick={() => setArea({ ...area, kel: '' })}>
-                  {area.kec}
+                  {area.kec.length === 1 ? area.kec[0] : `${area.kec.length} kecamatan`}
                 </button>
               </>
             )}
