@@ -4,8 +4,7 @@ import type { Visit } from './types';
 // Kunjungan yang sudah memakai pilihan hasil dibaca dari pilihannya; kunjungan lama (catatan bebas)
 // dikelompokkan dari kata kunci di catatannya.
 export const KATEGORI = [
-  'Deal NOO',
-  'Proses NOO',
+  'NOO',
   'CB salesman',
   'Belum / tidak mau CB',
   'Tidak ketemu',
@@ -16,8 +15,7 @@ export const KATEGORI = [
 export type Kategori = (typeof KATEGORI)[number];
 
 export const KATEGORI_INFO: Record<Kategori, { color: string; desc: string }> = {
-  'Deal NOO': { color: '#16a34a', desc: 'Berhasil NOO' },
-  'Proses NOO': { color: '#65a30d', desc: 'Sedang / akan di-NOO' },
+  NOO: { color: '#16a34a', desc: 'Deal NOO + proses NOO' },
   'CB salesman': { color: '#2563eb', desc: 'Sudah jadi CB salesman' },
   'Belum / tidak mau CB': { color: '#dc2626', desc: 'Belum mau CB, harga, beli di agen, dll.' },
   'Tidak ketemu': { color: '#7c3aed', desc: 'Toko / pemilik tidak ditemukan' },
@@ -37,7 +35,7 @@ const CB = /\bcb\b|kode outlet|dicover/;
 
 export function kategori(v: Visit): Kategori {
   // 1) isian baru: pilihan hasil
-  if (v.hasil === 'Deal NOO') return 'Deal NOO';
+  if (v.hasil === 'Deal NOO') return 'NOO';
   if (v.hasil === 'CB salesman') return 'CB salesman';
   if (v.hasil === 'Perlu follow-up') return 'Perlu follow-up';
   if (v.hasil === 'Tidak mau CB') {
@@ -48,8 +46,8 @@ export function kategori(v: Visit): Kategori {
   // 2) isian lama: baca catatan
   const t = (v.notes || '').toLowerCase().replace(/\s+/g, ' ').trim();
   const tolakNoo = has(t, /(tidak|tdk|belum)\s*(mau|bersedia)/);
-  if (has(t, /(deal|berhasil|sudah|jadi)\s*noo|^noo\b/) && !tolakNoo && !has(t, /tidak|belum/)) return 'Deal NOO';
-  if (has(t, /proses noo|akan di\s*noo|\bnoo\b|bersedia di\s*(register|regis|proses)|proses regis/) && !tolakNoo) return 'Proses NOO';
+  if (has(t, /(deal|berhasil|sudah|jadi)\s*noo|^noo\b/) && !tolakNoo && !has(t, /tidak|belum/)) return 'NOO';
+  if (has(t, /proses noo|akan di\s*noo|\bnoo\b|bersedia di\s*(register|regis|proses)|proses regis/) && !tolakNoo) return 'NOO'; // proses NOO digabung dengan NOO
   const belumCb = has(t, /^belum\s*cb/);
   if (!belumCb && (has(t, /(sudah|jadi|menjadi|menajdi)\s*(jadi\s*)?cb/) || (has(t, CB) && !has(t, BELUM_CB)))) return 'CB salesman';
   if (has(t, TIDAK_KETEMU)) return 'Tidak ketemu';
