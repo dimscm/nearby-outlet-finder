@@ -5,6 +5,7 @@ import { useStore } from '@/lib/store';
 import { hasilBadge } from '@/lib/hasil';
 import type { Visit } from '@/lib/types';
 import VisitProgress, { type Level } from '@/components/VisitProgress';
+import HasilMonitor from '@/components/HasilMonitor';
 
 const AREA_LS = 'nof-dash-area';
 interface Area {
@@ -184,6 +185,8 @@ export default function DashboardPage() {
           </div>
         ))}
       </div>
+
+      <HasilMonitor scope={scope} last={last} />
 
       {!area.kel ? (
         <VisitProgress scope={scope} last={last} level={level} areaName={areaName} onDrill={drill} />
